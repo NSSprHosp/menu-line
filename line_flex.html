@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LINE Flex Menu Generator for Dialogflow (Pro)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;700&display=swap');
+        body { font-family: 'Sarabun', sans-serif; }
+        .line-preview-box {
+            background-color: #849ebf; /* Line Chat BG */
+        }
+        /* Custom scrollbar */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #f1f1f1; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        
+        /* Dragging styles */
+        .ghost-card {
+            opacity: 0.5;
+            background: #f3f4f6;
+            border: 2px dashed #cbd5e1;
+        }
+        .drag-handle {
+            cursor: grab;
+        }
+        .drag-handle:active {
+            cursor: grabbing;
+        }
+
+        /* Modal Transition */
+        .modal-enter-active, .modal-leave-active { transition: opacity 0.3s ease; }
+        .modal-enter-from, .modal-leave-to { opacity: 0; }
+    </style>
+</head>
+<body class="bg-gray-100 min-h-screen p-4">
+
+    <div id="app" class="max-w-[1600px] mx-auto">
+        
+        <!-- Top Toolbar -->
+        <div class="flex flex-col md:flex-row justify-between items-center mb-6 gap-4 bg-white p-4 rounded-xl shadow-sm border border-gray-200">
+            <div>
+                <h1 class="text-2xl font-bold text-gray-800 flex items-center gap-2">
+                    <i class="fa-brands fa-line text-green-500"></i> LINE Flex Generator <span class="text-xs bg-blue-100 text-blue-600 px-2 py-0.5 rounded-full">Pro</span>
+                </h1>
+            </div>
+            
+            <div class="flex gap-2">
+                <input type="file" ref="fileInput" @change="loadProjectFile" class="hidden" accept=".json">
+                
+                <button @click="$refs.fileInput.click()" class="bg-gray-50 border border-gray-300 text-gray-700 hover:bg-gray-100 px-3 py-1.5 rounded-lg text-sm font-medium transition flex items-center gap-2">
+                    <i class="fa-solid fa-folder-open text-yellow-500"></i> เปิดไฟล์
+                </button>
+                
+                <button @click="saveProject" class="bg-gray-50 border border-gray-300 text-gray-700 hover:bg-gray-100 px-3 py-1.5 rounded-lg text-sm font-medium transition flex items-center gap-2">
+                    <i class="fa-solid fa-floppy-disk text-blue-500"></i> บันทึก
+                </button>
+
+                <button @click="openImportModal" class="bg-indigo-600 text-white hover:bg-indigo-700 px-3 py-1.5 rounded-lg text-sm font-medium transition flex items-center gap-2 shadow-sm">
+                    <i class="fa-solid fa-file-import"></i> Import JSON
+                </button>
+            </div>
+        </div>
+
+        <!-- 3 Columns Layout -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            
+            <!-- Left Column: Settings (Width: 4/12) -->
+            <div class="lg:col-span-4 space-y-6">
+                
+                <!-- Main Config -->
+                <div class="bg-white p-5 rounded-xl shadow-sm border border-gray-200">
+                    <h2 class="text-lg font-bold mb-4 flex items-center gap-2 border-b pb-2">
+                        <i class="fa-solid fa-gear text-blue-500"></i> 1. ตั้งค่าหลัก
+                    </h2>
+                    
+                    <div class="space-y-4">
+                        <!-- Input Texts -->
+                        <div class="space-y-3">
+                            <div>
+                                <label class="block text-xs font-medium text-gray-700 mb-1">หัวข้อเมนู (Title)</label>
+                                <input type="text" v-model="config.headerText" class="w-full p-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm" placeholder="เช่น เมนูหลัก">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium text-gray-700 mb-1">ข้อความแทนรูป (Alt Text)</label>
+                                <input type="text" v-model="config.altText" class="w-full p-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm" placeholder="ข้อความแจ้งเตือน">
+                            </div>
+                        </div>
+
+                        <!-- Header Styling Options -->
+                        <div class="bg-gray-50 p-3 rounded-lg border border-gray-100">
+                            <label class="block text-xs font-bold text-gray-500 uppercase mb-2">รูปแบบหัวข้อ</label>
+                            
+                            <div class="flex flex-wrap gap-2 items-center">
+                                <div class="flex items-center gap-2 bg-white p-1 rounded border">
+                                    <input type="color" v-model="config.headerColor" class="h-6 w-6 p-0 border-0 rounded cursor-pointer">
+                                </div>
+                                <button @click="config.headerBold = !config.headerBold" 
+                                    class="w-8 h-8 rounded border text-xs transition-colors flex items-center justify-center"
+                                    :class="config.headerBold ? 'bg-blue-100 border-blue-500 text-blue-700 font-bold' : 'bg-white border-gray-300 text-gray-600'">
+                                    <i class="fa-solid fa-bold"></i>
+                                </button>
+                                <button @click="config.headerItalic = !config.headerItalic" 
+                                    class="w-8 h-8 rounded border text-xs transition-colors flex items-center justify-center"
+                                    :class="config.headerItalic ? 'bg-blue-100 border-blue-500 text-blue-700 italic' : 'bg-white border-gray-300 text-gray-600'">
+                                    <i class="fa-solid fa-italic"></i>
+                                </button>
+                                <button @click="config.headerUnderline = !config.headerUnderline" 
+                                    class="w-8 h-8 rounded border text-xs transition-colors flex items-center justify-center"
+                                    :class="config.headerUnderline ? 'bg-blue-100 border-blue-500 text-blue-700 underline' : 'bg-white border-gray-300 text-gray-600'">
+                                    <i class="fa-solid fa-underline"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Buttons Config -->
+                <div class="bg-white p-5 rounded-xl shadow-sm border border-gray-200">
+                    <div class="flex justify-between items-center mb-4">
+                        <h2 class="text-lg font-bold flex items-center gap-2 text-gray-800">
+                            <i class="fa-solid fa-list-check text-green-500"></i> รายการปุ่ม
+                        </h2>
+                        <button @click="addButton" class="bg-green-500 hover:bg-green-600 text-white px-3 py-1.5 rounded-lg text-sm transition flex items-center gap-1 shadow-sm font-medium">
+                            <i class="fa-solid fa-plus"></i> เพิ่มปุ่ม
+                        </button>
+                    </div>
+
+                    <div class="space-y-4 max-h-[800px] overflow-y-auto pr-1 pb-4" @dragover.prevent @drop.prevent>
+                        <!-- Draggable Item -->
+                        <div v-for="(btn, index) in buttons" 
+                             :key="index"
+                             draggable="true"
+                             @dragstart="dragStart(index, $event)"
+                             @dragover="dragOver($event)"
+                             @drop="drop(index)"
+                             @dragend="dragEnd"
+                             :class="{'ghost-card': draggingIndex === index}"
+                             class="bg-white p-4 rounded-xl border border-gray-200 shadow-sm relative group transition hover:shadow-md mb-2">
+                            
+                            <!-- Delete Button -->
+                            <button @click="removeButton(index)" class="absolute top-3 right-3 text-gray-300 hover:text-red-500 transition" title="ลบปุ่มนี้">
+                                <i class="fa-solid fa-trash-can"></i>
+                            </button>
+
+                            <div class="flex gap-3">
+                                <!-- Drag Handle -->
+                                <div class="pt-8 cursor-grab active:cursor-grabbing text-gray-300 hover:text-gray-500 drag-handle" title="ลากเพื่อสลับตำแหน่ง">
+                                    <i class="fa-solid fa-grip-vertical text-xl"></i>
+                                </div>
+
+                                <!-- Content -->
+                                <div class="flex-1 space-y-3">
+                                    
+                                    <!-- Row 1: Label & Color -->
+                                    <div class="flex gap-3 items-start">
+                                        <!-- Label -->
+                                        <div class="flex-1">
+                                            <label class="block text-xs text-gray-500 mb-1 font-medium">ข้อความบนปุ่ม</label>
+                                            <input type="text" v-model="btn.label" class="w-full p-2 border border-gray-200 rounded-lg text-sm focus:border-green-500 focus:ring-1 focus:ring-green-500 outline-none transition" placeholder="ชื่อปุ่ม">
+                                        </div>
+                                        <!-- Color -->
+                                        <div class="w-[45%]">
+                                            <label class="block text-xs text-gray-500 mb-1 font-medium">สีปุ่ม</label>
+                                            <div class="flex items-center gap-2">
+                                                <input type="color" v-model="btn.color" class="h-9 w-10 p-0 border-0 rounded cursor-pointer shadow-sm flex-shrink-0">
+                                                <input type="text" v-model="btn.color" class="w-full p-2 border border-gray-200 rounded-lg text-sm uppercase font-mono text-gray-600 focus:border-green-500 focus:ring-1 focus:ring-green-500 outline-none transition" placeholder="#HEX">
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <!-- Row 2: Action -->
+                                    <div>
+                                        <label class="block text-xs text-gray-500 mb-1 font-medium">การทำงานเมื่อกดปุ่ม (Action)</label>
+                                        <div class="flex shadow-sm rounded-lg overflow-hidden border border-gray-200">
+                                            <!-- Action Type Dropdown -->
+                                            <div class="relative bg-gray-50 border-r border-gray-200 w-[140px] flex-shrink-0 group-hover:bg-gray-100 transition">
+                                                <div class="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-500 pointer-events-none text-xs">
+                                                    <i v-if="btn.actionType === 'uri'" class="fa-solid fa-link"></i>
+                                                    <i v-else-if="btn.actionType === 'message'" class="fa-solid fa-comment-dots"></i>
+                                                    <i v-else-if="btn.actionType === 'postback'" class="fa-solid fa-server"></i>
+                                                    <i v-else-if="btn.actionType === 'location'" class="fa-solid fa-location-dot"></i>
+                                                    <i v-else-if="btn.actionType === 'camera'" class="fa-solid fa-camera"></i>
+                                                    <i v-else class="fa-solid fa-image"></i>
+                                                </div>
+                                                <select v-model="btn.actionType" class="w-full h-full p-2 pl-8 pr-6 text-xs bg-transparent appearance-none focus:outline-none cursor-pointer text-gray-700 font-medium">
+                                                    <option value="uri">เปิดลิงก์ (URL)</option>
+                                                    <option value="message">ส่งข้อความ (Text)</option>
+                                                    <option value="postback">ส่งข้อมูล (Postback)</option>
+                                                    <option value="location">แชร์ตำแหน่ง</option>
+                                                    <option value="camera">เปิดกล้อง</option>
+                                                    <option value="cameraRoll">เปิดอัลบั้ม</option>
+                                                </select>
+                                                <div class="absolute right-2 top-1/2 transform -translate-y-1/2 text-gray-400 pointer-events-none text-[10px]">
+                                                    <i class="fa-solid fa-chevron-down"></i>
+                                                </div>
+                                            </div>
+                                            
+                                            <!-- Action Value Input -->
+                                            <div class="flex-1 relative bg-white">
+                                                <input v-if="['uri', 'message', 'postback'].includes(btn.actionType)"
+                                                       type="text" 
+                                                       v-model="btn.value" 
+                                                       class="w-full h-full p-2 text-sm focus:ring-inset focus:ring-1 focus:ring-green-500 outline-none text-blue-600 font-mono transition"
+                                                       :class="{
+                                                           'text-blue-600': btn.actionType === 'uri', 
+                                                           'text-gray-800': btn.actionType === 'message',
+                                                           'text-purple-600': btn.actionType === 'postback'
+                                                       }"
+                                                       :placeholder="getPlaceholder(btn.actionType)">
+                                                <div v-else class="w-full h-full flex items-center px-3 text-xs text-gray-400 italic bg-gray-50">
+                                                    ไม่ต้องระบุข้อมูลเพิ่มเติม
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div v-if="buttons.length === 0" class="text-center py-12 text-gray-400 bg-white rounded-xl border-2 border-dashed border-gray-200 flex flex-col items-center justify-center">
+                            <i class="fa-regular fa-square-plus text-3xl mb-2 text-gray-300"></i>
+                            <span class="text-sm">ยังไม่มีรายการปุ่ม</span>
+                            <button @click="addButton" class="mt-2 text-green-500 hover:text-green-600 text-sm font-medium">
+                                + เพิ่มปุ่มแรก
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- Center Column: Preview (Width: 4/12) - Sticky -->
+            <div class="lg:col-span-4 sticky top-4">
+                <div class="bg-white p-5 rounded-xl shadow-sm border border-gray-200">
+                    <h2 class="text-lg font-bold mb-4 flex items-center gap-2 border-b pb-2">
+                        <i class="fa-solid fa-eye text-purple-500"></i> 2. ตัวอย่าง (Preview)
+                    </h2>
+                    
+                    <!-- Simulated Phone Screen -->
+                    <div class="line-preview-box p-4 rounded-xl max-w-[320px] mx-auto min-h-[450px] flex flex-col items-center justify-center shadow-inner relative overflow-hidden">
+                        
+                        <!-- Status Bar Fake -->
+                        <div class="absolute top-0 w-full h-6 bg-black/10 flex justify-between px-2 items-center text-[10px] text-white font-bold">
+                            <span>09:41</span>
+                            <div class="flex gap-1">
+                                <i class="fa-solid fa-signal"></i>
+                                <i class="fa-solid fa-wifi"></i>
+                                <i class="fa-solid fa-battery-full"></i>
+                            </div>
+                        </div>
+
+                        <!-- Bubble -->
+                        <div class="bg-white rounded-xl p-4 w-full shadow-lg transform transition-all hover:scale-[1.01] mt-4">
+                            
+                            <!-- Header (Styled) -->
+                            <div class="text-center mb-1">
+                                <span class="text-lg inline-block pb-0.5 break-words max-w-full leading-tight"
+                                      :style="{
+                                          color: config.headerColor,
+                                          fontWeight: config.headerBold ? 'bold' : 'normal',
+                                          fontStyle: config.headerItalic ? 'italic' : 'normal',
+                                          textDecoration: config.headerUnderline ? 'underline' : 'none'
+                                      }">
+                                    {{ config.headerText || 'หัวข้อเมนู' }}
+                                </span>
+                            </div>
+                            
+                            <!-- Buttons Stack -->
+                            <div class="space-y-2 mt-4">
+                                <div v-for="(btn, index) in buttons" :key="index" 
+                                     class="rounded-lg py-2.5 px-3 text-center text-white font-medium text-sm truncate shadow-sm cursor-default relative group select-none"
+                                     :style="{ backgroundColor: btn.color }">
+                                    
+                                    <span v-if="btn.actionType === 'location'"><i class="fa-solid fa-location-dot mr-1"></i></span>
+                                    <span v-if="btn.actionType === 'camera'"><i class="fa-solid fa-camera mr-1"></i></span>
+                                    <span v-if="btn.actionType === 'cameraRoll'"><i class="fa-solid fa-images mr-1"></i></span>
+                                    
+                                    {{ btn.label || 'ปุ่มกด' }}
+
+                                    <!-- Smart Preview Overlay -->
+                                    <div class="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 bg-black/80 rounded-lg transition-opacity text-xs font-light pointer-events-none backdrop-blur-[1px] z-10">
+                                        <span class="capitalize flex items-center gap-1 text-white">
+                                            <i v-if="btn.actionType === 'uri'" class="fa-solid fa-link text-yellow-300"></i>
+                                            <i v-else-if="btn.actionType === 'message'" class="fa-solid fa-comment text-blue-300"></i>
+                                            <i v-else-if="btn.actionType === 'postback'" class="fa-solid fa-server text-green-300"></i>
+                                            <i v-else class="fa-solid fa-bolt text-gray-300"></i>
+                                            {{ btn.actionType }}
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <p class="text-xs text-center text-gray-400 mt-3">*สามารถชี้ที่ปุ่มเพื่อดูประเภทการทำงาน</p>
+                </div>
+            </div>
+
+            <!-- Right Column: JSON Output (Width: 4/12) -->
+            <div class="lg:col-span-4 space-y-6">
+                
+                <div class="bg-gray-800 p-5 rounded-xl shadow-sm text-white h-full flex flex-col">
+                    <div class="flex justify-between items-center mb-4 border-b border-gray-700 pb-2">
+                        <h2 class="text-lg font-bold flex items-center gap-2">
+                            <i class="fa-solid fa-code"></i> 3. JSON Output
+                        </h2>
+                        <button @click="copyCode" class="bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 rounded-lg text-xs font-medium transition flex items-center gap-2 shadow-lg active:transform active:scale-95">
+                            <i class="fa-regular fa-copy"></i> คัดลอก
+                        </button>
+                    </div>
+                    
+                    <div class="relative group flex-1 min-h-[400px]">
+                        <div class="absolute top-2 right-2 text-[10px] text-gray-500 font-mono select-none border border-gray-600 px-1 rounded">JSON</div>
+                        <textarea readonly class="w-full h-full min-h-[400px] bg-gray-900 p-4 rounded-lg font-mono text-xs text-green-400 focus:outline-none resize-none border border-gray-700 leading-relaxed" v-model="jsonOutput"></textarea>
+                    </div>
+                    
+                    <div class="mt-4 bg-gray-700 p-3 rounded text-xs text-gray-300 border-l-4 border-blue-500">
+                        <div class="font-bold mb-2 text-white text-sm"><i class="fa-solid fa-circle-info text-blue-400"></i> วิธีนำไปใช้งาน:</div>
+                        <ol class="list-decimal list-inside space-y-1 ml-1">
+                            <li>กดปุ่ม <strong>"คัดลอก"</strong> ด้านบน</li>
+                            <li>ไปที่ <strong>Dialogflow Console</strong></li>
+                            <li>เลือก Intent ที่ต้องการ</li>
+                            <li>เลื่อนลงไปที่ส่วน <strong>Responses</strong></li>
+                            <li>คลิก <strong>Add Responses</strong> > เลือก <strong>Custom Payload</strong></li>
+                            <li>วางโค้ด JSON ลงในช่องว่าง</li>
+                            <li>กด Save เป็นอันเสร็จสิ้น</li>
+                        </ol>
+                    </div>
+                </div>
+
+            </div>
+
+        </div>
+
+        <!-- Import Modal -->
+        <div v-if="showImportModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm transition-opacity" @click.self="showImportModal = false">
+            <div class="bg-white rounded-xl shadow-2xl w-full max-w-2xl overflow-hidden transform transition-all scale-100">
+                <div class="bg-indigo-600 p-4 text-white flex justify-between items-center">
+                    <h3 class="font-bold text-lg"><i class="fa-solid fa-file-import mr-2"></i> Import JSON</h3>
+                    <button @click="showImportModal = false" class="hover:bg-indigo-700 p-1 rounded"><i class="fa-solid fa-xmark"></i></button>
+                </div>
+                <div class="p-6">
+                    <p class="text-sm text-gray-600 mb-2">วางโค้ด JSON จาก Dialogflow (Custom Payload) ที่นี่เพื่อแก้ไข:</p>
+                    <textarea v-model="importJsonText" class="w-full h-64 p-3 border rounded-lg font-mono text-xs bg-gray-50 focus:ring-2 focus:ring-indigo-500 outline-none resize-none mb-4" placeholder='{ "line": { ... } }'></textarea>
+                    
+                    <div class="flex justify-end gap-3">
+                        <button @click="showImportModal = false" class="px-4 py-2 text-gray-600 hover:bg-gray-100 rounded-lg">ยกเลิก</button>
+                        <button @click="parseImportedJson" class="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 font-medium">
+                            แปลงเป็นปุ่ม (Parse)
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        const { createApp } = Vue
+
+        createApp({
+            data() {
+                return {
+                    config: {
+                        headerText: 'ตัวชี้วัด',
+                        altText: 'เมนูตัวชี้วัด',
+                        headerColor: '#000000',
+                        headerBold: true,
+                        headerItalic: false,
+                        headerUnderline: true
+                    },
+                    buttons: [
+                        { label: 'ตัวชี้วัดปี 2566', actionType: 'uri', value: 'https://docs.google.com/spreadsheets/', color: '#22c55e' },
+                        { label: 'ข้อมูลเพิ่มเติม', actionType: 'message', value: 'ขอดูข้อมูลเพิ่มเติมครับ', color: '#3b82f6' },
+                        { label: 'บันทึกข้อมูล (Postback)', actionType: 'postback', value: 'action=save&id=123', color: '#ff0000' }
+                    ],
+                    draggingIndex: null,
+                    showImportModal: false,
+                    importJsonText: ''
+                }
+            },
+            computed: {
+                jsonOutput() {
+                    const payload = {
+                        "line": {
+                            "type": "flex",
+                            "altText": this.config.altText || "Flex Message",
+                            "contents": {
+                                "type": "bubble",
+                                "body": {
+                                    "type": "box",
+                                    "layout": "vertical",
+                                    "contents": [
+                                        // Header
+                                        {
+                                            "type": "text",
+                                            "text": this.config.headerText || "Header",
+                                            "size": "lg",
+                                            "align": "center",
+                                            "weight": this.config.headerBold ? "bold" : "regular",
+                                            "style": this.config.headerItalic ? "italic" : "normal",
+                                            "decoration": this.config.headerUnderline ? "underline" : "none",
+                                            "color": this.config.headerColor
+                                        },
+                                        // Buttons Map
+                                        ...this.buttons.map((btn, index) => {
+                                            const buttonObj = {
+                                                "type": "button",
+                                                "style": "primary",
+                                                "color": btn.color || "#1DB446",
+                                                "height": "sm",
+                                                "margin": index === 0 ? "md" : "sm",
+                                                "action": {
+                                                    "label": btn.label || "Click"
+                                                }
+                                            };
+
+                                            if (btn.actionType === 'message') {
+                                                buttonObj.action.type = "message";
+                                                buttonObj.action.text = btn.value || btn.label; 
+                                            } else if (btn.actionType === 'uri') {
+                                                buttonObj.action.type = "uri";
+                                                buttonObj.action.uri = btn.value || "http://google.com";
+                                            } else if (btn.actionType === 'postback') {
+                                                buttonObj.action.type = "postback";
+                                                buttonObj.action.data = btn.value || "data";
+                                            } else {
+                                                buttonObj.action.type = btn.actionType;
+                                            }
+
+                                            return buttonObj;
+                                        })
+                                    ]
+                                }
+                            }
+                        }
+                    };
+                    return JSON.stringify(payload, null, 2);
+                }
+            },
+            methods: {
+                addButton() {
+                    this.buttons.push({ 
+                        label: 'เมนูใหม่', 
+                        actionType: 'uri', 
+                        value: '', 
+                        color: '#3b82f6' 
+                    });
+                },
+                removeButton(index) {
+                    this.buttons.splice(index, 1);
+                },
+                copyCode() {
+                    navigator.clipboard.writeText(this.jsonOutput).then(() => {
+                        alert('คัดลอก JSON เรียบร้อยแล้ว! นำไปวางใน Dialogflow ได้เลย');
+                    });
+                },
+                getPlaceholder(type) {
+                    if (type === 'uri') return 'https://...';
+                    if (type === 'message') return 'ข้อความที่จะส่งหาบอท';
+                    if (type === 'postback') return 'data (เช่น action=buy&item=1)';
+                    return '';
+                },
+                // --- Save & Load Project Logic ---
+                saveProject() {
+                    const projectData = {
+                        config: this.config,
+                        buttons: this.buttons
+                    };
+                    const blob = new Blob([JSON.stringify(projectData, null, 2)], { type: "application/json" });
+                    const url = URL.createObjectURL(blob);
+                    const link = document.createElement("a");
+                    link.href = url;
+                    link.download = "dialogflow-menu-project.json";
+                    link.click();
+                    URL.revokeObjectURL(url);
+                },
+                loadProjectFile(event) {
+                    const file = event.target.files[0];
+                    if (!file) return;
+
+                    const reader = new FileReader();
+                    reader.onload = (e) => {
+                        try {
+                            const data = JSON.parse(e.target.result);
+                            if (data.config && data.buttons) {
+                                this.config = data.config;
+                                this.buttons = data.buttons;
+                                alert("โหลดไฟล์โปรเจกต์สำเร็จ!");
+                            } else {
+                                alert("รูปแบบไฟล์ไม่ถูกต้อง");
+                            }
+                        } catch (err) {
+                            alert("เกิดข้อผิดพลาดในการอ่านไฟล์");
+                        }
+                    };
+                    reader.readAsText(file);
+                    // Reset input
+                    event.target.value = '';
+                },
+                // --- Import JSON Logic (Reverse Engineering) ---
+                openImportModal() {
+                    this.showImportModal = true;
+                    this.importJsonText = '';
+                },
+                parseImportedJson() {
+                    try {
+                        let parsed = JSON.parse(this.importJsonText);
+                        
+                        // Handle Dialogflow structure wrapper if present
+                        let root = parsed;
+                        // Sometimes user pastes just the 'line' object, or the whole array
+                        if (Array.isArray(parsed) && parsed[0]?.line) root = parsed[0];
+                        
+                        // Navigate to body contents
+                        // Path: line -> contents (bubble) -> body -> contents (array)
+                        const contents = root?.line?.contents?.body?.contents || 
+                                         root?.contents?.body?.contents || // In case user pastes just flex bubble
+                                         root?.body?.contents; // Deepest level
+
+                        if (!Array.isArray(contents)) {
+                            throw new Error("ไม่พบโครงสร้าง Bubble/Body ที่ถูกต้อง");
+                        }
+
+                        // 1. Extract Header (Assume first text item)
+                        const headerItem = contents.find(item => item.type === 'text');
+                        if (headerItem) {
+                            this.config.headerText = headerItem.text || '';
+                            this.config.headerColor = headerItem.color || '#000000';
+                            this.config.headerBold = headerItem.weight === 'bold';
+                            this.config.headerItalic = headerItem.style === 'italic';
+                            this.config.headerUnderline = headerItem.decoration === 'underline';
+                        }
+                        
+                        if (root?.line?.altText) {
+                            this.config.altText = root.line.altText;
+                        }
+
+                        // 2. Extract Buttons (Filter type='button')
+                        const buttonItems = contents.filter(item => item.type === 'button');
+                        
+                        this.buttons = buttonItems.map(item => {
+                            const action = item.action || {};
+                            let value = '';
+                            
+                            // Map value based on action type
+                            if (action.type === 'uri') value = action.uri;
+                            else if (action.type === 'message') value = action.text;
+                            else if (action.type === 'postback') value = action.data;
+
+                            return {
+                                label: action.label || 'Button',
+                                color: item.color || '#1DB446',
+                                actionType: action.type || 'uri',
+                                value: value
+                            };
+                        });
+
+                        this.showImportModal = false;
+                        alert("แปลงข้อมูลสำเร็จ!");
+
+                    } catch (err) {
+                        alert("เกิดข้อผิดพลาด: โค้ด JSON ไม่ถูกต้องหรือรูปแบบไม่รองรับ \n" + err.message);
+                    }
+                },
+                // --- Drag & Drop ---
+                dragStart(index, event) {
+                    this.draggingIndex = index;
+                    event.dataTransfer.effectAllowed = 'move';
+                    setTimeout(() => {}, 0);
+                },
+                dragOver(event) {
+                    event.preventDefault();
+                    event.dataTransfer.dropEffect = 'move';
+                },
+                drop(dropIndex) {
+                    const dragIndex = this.draggingIndex;
+                    if (dragIndex !== null && dragIndex !== dropIndex) {
+                        const itemToMove = this.buttons.splice(dragIndex, 1)[0];
+                        this.buttons.splice(dropIndex, 0, itemToMove);
+                    }
+                    this.draggingIndex = null;
+                },
+                dragEnd() {
+                    this.draggingIndex = null;
+                }
+            }
+        }).mount('#app')
+    </script>
+</body>
+</html>
